@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String      @id @default(auto()) @map("_id") @db.ObjectId
+  email         String      @unique
+  name          String
+  password      String
+  files         File[]
+  folders       Folder[]
+  shares        Share[]     @relation("UserShares") // ✅ keep only this
+  linkShares    LinkShare[]
+  stars         Star[]
+  createdShares Share[]     @relation("shareCreator") // ✅ opposite side of createdBy
+}
+
+model Folder {
+  id       String   @id @default(auto()) @map("_id") @db.ObjectId
+  name     String
+  parent   Folder?  @relation("FolderChildren", fields: [parentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  parentId String?  @db.ObjectId
+  children Folder[] @relation("FolderChildren")
+  files    File[]
+  owner    User     @relation(fields: [ownerId], references: [id])
+  ownerId  String   @db.ObjectId
+  isDeleted Boolean  @default(false)
+}
+
+model File {
+  id         String        @id @default(auto()) @map("_id") @db.ObjectId
+  name       String
+  mimeType   String
+  storageKey String
+  size       Int
+  isDeleted  Boolean       @default(false)
+  folder     Folder?       @relation(fields: [folderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  folderId   String?       @db.ObjectId
+  owner      User          @relation(fields: [ownerId], references: [id])
+  ownerId    String        @db.ObjectId
+  versions   FileVersion[]
+  shares     Share[]
+  linkShares LinkShare[]
+  stars      Star[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  sizeBytes BigInt
+  size     Int
+}
+
+model FileVersion {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  file       File     @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fileId     String   @db.ObjectId
+  version    Int
+  storageKey String
+  createdAt  DateTime @default(now())
+}
+
+model Share {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  file         File?     @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fileId       String?   @db.ObjectId
+  grantee      User?     @relation("UserShares", fields: [granteeId], references: [id])
+  granteeId    String?   @db.ObjectId
+  role         ShareRole
+  createdBy    User?     @relation("shareCreator", fields: [createdById], references: [id]) // ✅ now matches User.createdShares
+  createdById  String?   @db.ObjectId
+  resourceType String
+  resourceId   String
+  createdAt    DateTime  @default(now())
+}
+
+model LinkShare {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  file         File      @relation(fields: [fileId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  fileId       String    @db.ObjectId
+  createdBy    User?     @relation(fields: [createdById], references: [id])
+  createdById  String?   @db.ObjectId
+  link         String
+  token        String    @unique
+  passwordHash String?
+  resourceType String
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+   resourceId  String?
+}
+
+model Star {
+  id           String  @id @default(auto()) @map("_id") @db.ObjectId
+  user         User    @relation(fields: [userId], references: [id])
+  userId       String  @db.ObjectId
+  file         File?   @relation(fields: [fileId], references: [id])
+  fileId       String? @db.ObjectId
+  resourceType String // <-- added
+  resourceId   String // <-- added
+
+  @@unique([userId, resourceType, resourceId])
+}
+
+enum ShareRole {
+  VIEWER
+  EDITOR
+  OWNER
+}
